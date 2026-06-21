@@ -164,10 +164,45 @@ function openDialog() {
 }
 
 async function submit() {
-  await createBoarding(form.value)
+  try {
+    await ElMessageBox.confirm(
+      '入住登记成功后需签署免责协议。\n\n请确认已向客户充分说明协议内容，客户同意签署后再继续。',
+      '协议签署提示',
+      {
+        confirmButtonText: '继续登记',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+  } catch {
+    return
+  }
+
+  const newBoarding = await createBoarding(form.value)
   dialogVisible.value = false
   await load()
-  ElMessage.success('登记成功，请及时签署协议')
+  ElMessage.success('登记成功')
+
+  setTimeout(async () => {
+    const contracts = await getContractsByOrder('boarding', newBoarding.id)
+    if (contracts.length > 0 && contracts[0].status === 'pending') {
+      try {
+        await ElMessageBox.confirm(
+          '该寄养订单协议尚未签署，请立即与客户完成签署。\n\n未签署协议的订单在入住期间存在法律风险。',
+          '重要提示',
+          {
+            confirmButtonText: '立即签署',
+            cancelButtonText: '稍后处理',
+            type: 'error'
+          }
+        )
+        currentContractId.value = contracts[0].id
+        contractDialogVisible.value = true
+      } catch {
+        ElMessage.warning('请尽快完成协议签署')
+      }
+    }
+  }, 500)
 }
 
 async function viewContract(row) {

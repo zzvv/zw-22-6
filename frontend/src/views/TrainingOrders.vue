@@ -161,15 +161,54 @@ function openDialog(row = null) {
 async function submit() {
   const data = { ...form.value }
   const isNew = !data.id
+
+  if (isNew) {
+    try {
+      await ElMessageBox.confirm(
+        '训练订单创建成功后需签署免责协议。\n\n请确认已向客户充分说明协议内容，客户同意签署后再继续。',
+        '协议签署提示',
+        {
+          confirmButtonText: '继续创建',
+          cancelButtonText: '取消',
+          type: 'warning'
+        }
+      )
+    } catch {
+      return
+    }
+  }
+
+  let newOrder = null
   if (data.id) {
     await updateTrainingOrder(data.id, data)
   } else {
-    await createTrainingOrder(data)
+    newOrder = await createTrainingOrder(data)
   }
   dialogVisible.value = false
   await load()
-  if (isNew) {
-    ElMessage.success('创建成功，请及时签署协议')
+  
+  if (isNew && newOrder) {
+    ElMessage.success('创建成功')
+    setTimeout(async () => {
+      const contracts = await getContractsByOrder('training', newOrder.id)
+      if (contracts.length > 0 && contracts[0].status === 'pending') {
+        try {
+          await ElMessageBox.confirm(
+            '该训练订单协议尚未签署，请立即与客户完成签署。\n\n未签署协议的订单在训练期间存在法律风险。',
+            '重要提示',
+            {
+              confirmButtonText: '立即签署',
+              cancelButtonText: '稍后处理',
+              type: 'error'
+            }
+          )
+          currentContractId.value = contracts[0].id
+          contractDialogVisible.value = true
+        } catch {
+          ElMessage.warning('请尽快完成协议签署')
+        }
+      }
+    }, 500)
   }
 }
 

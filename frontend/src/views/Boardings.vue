@@ -164,18 +164,37 @@ function openDialog() {
 }
 
 async function submit() {
+  let actionChoice = null
   try {
     await ElMessageBox.confirm(
-      '入住登记成功后需签署免责协议。\n\n请确认已向客户充分说明协议内容，客户同意签署后再继续。',
-      '协议签署提示',
+      '⚠️ 免责协议尚未签署！\n\n' +
+      '【立即签署】将执行：\n' +
+      '  1. 创建寄养入住记录\n' +
+      '  2. 立即打开协议签署页面，请客户签字确认\n\n' +
+      '【稍后签署】将执行：\n' +
+      '  1. 创建寄养入住记录\n' +
+      '  2. 协议状态标记为待签署，请务必在入住前完成签署\n\n' +
+      '【关闭】将取消本次登记，不创建任何记录\n\n' +
+      '⚠️ 未签署免责协议的寄养存在法律风险，请谨慎选择！',
+      '协议签署风险确认',
       {
-        confirmButtonText: '继续登记',
-        cancelButtonText: '取消',
+        confirmButtonText: '确认并立即签署',
+        cancelButtonText: '确认稍后签署',
+        distinguishCancelAndClose: true,
         type: 'warning'
       }
     )
-  } catch {
-    return
+    actionChoice = 'sign-now'
+  } catch (action) {
+    if (action === 'close') {
+      ElMessage.info('已取消登记，未创建入住记录')
+      return
+    }
+    if (action === 'cancel') {
+      actionChoice = 'sign-later'
+    } else {
+      return
+    }
   }
 
   const newBoarding = await createBoarding(form.value)
@@ -186,20 +205,11 @@ async function submit() {
   setTimeout(async () => {
     const contracts = await getContractsByOrder('boarding', newBoarding.id)
     if (contracts.length > 0 && contracts[0].status === 'pending') {
-      try {
-        await ElMessageBox.confirm(
-          '该寄养订单协议尚未签署，请立即与客户完成签署。\n\n未签署协议的订单在入住期间存在法律风险。',
-          '重要提示',
-          {
-            confirmButtonText: '立即签署',
-            cancelButtonText: '稍后处理',
-            type: 'error'
-          }
-        )
+      if (actionChoice === 'sign-now') {
         currentContractId.value = contracts[0].id
         contractDialogVisible.value = true
-      } catch {
-        ElMessage.warning('请尽快完成协议签署')
+      } else {
+        ElMessage.warning('请在入住前尽快完成协议签署，可点击「查看协议」按钮进行签署')
       }
     }
   }, 500)

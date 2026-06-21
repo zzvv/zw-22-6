@@ -197,3 +197,94 @@ INSERT INTO products (name, category, price, stock, unit) VALUES
 ('冻干鸡肉粒', 'snack', 45, 50, '罐'),
 ('宠物沐浴露', 'daily', 68, 15, '瓶')
 ON DUPLICATE KEY UPDATE name=name;
+
+CREATE TABLE IF NOT EXISTS contract_templates (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  type VARCHAR(20) NOT NULL,
+  content TEXT NOT NULL,
+  is_active TINYINT(1) DEFAULT 1,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS contracts (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  template_id INT,
+  customer_id INT,
+  pet_id INT,
+  order_type VARCHAR(20) NOT NULL,
+  order_id INT NOT NULL,
+  status VARCHAR(20) DEFAULT 'pending',
+  signed_at DATETIME,
+  signed_by VARCHAR(50),
+  contract_content TEXT,
+  remark TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (template_id) REFERENCES contract_templates(id),
+  FOREIGN KEY (customer_id) REFERENCES customers(id),
+  FOREIGN KEY (pet_id) REFERENCES pets(id)
+);
+
+INSERT INTO contract_templates (name, type, content, is_active) VALUES
+('寄养服务免责协议', 'boarding', '寄养服务免责协议
+
+甲方（宠物主人）：____________________
+联系电话：____________________
+
+乙方（寄养中心）：宠物寄养训练中心
+
+一、服务内容
+乙方为甲方宠物提供寄养服务，包括日常喂养、清洁护理、定时遛放等基本服务。
+
+二、甲方责任与义务
+1. 甲方应如实告知宠物的健康状况、性格特点、饮食习惯等信息。
+2. 甲方应确保宠物已完成必要的疫苗接种，并提供相关证明。
+3. 宠物在寄养期间如因自身健康原因或不可预见的突发状况导致受伤、生病或死亡，乙方不承担责任。
+4. 甲方应按时支付寄养费用。
+
+三、乙方责任与义务
+1. 乙方应妥善照顾宠物，按约定提供服务。
+2. 乙方应保持寄养环境清洁卫生。
+3. 如遇宠物突发疾病，乙方应及时通知甲方并协助送医，相关费用由甲方承担。
+
+四、其他约定
+1. 本协议自双方签字之日起生效。
+2. 本协议一式两份，甲乙双方各执一份。
+
+甲方签字：____________________
+日期：____________________
+
+乙方签字：____________________
+日期：____________________', 1),
+('训练服务免责协议', 'training', '训练服务免责协议
+
+甲方（宠物主人）：____________________
+联系电话：____________________
+
+乙方（训练中心）：宠物寄养训练中心
+
+一、服务内容
+乙方为甲方宠物提供专业训练服务，根据课程安排进行系统训练。
+
+二、甲方责任与义务
+1. 甲方应如实告知宠物的健康状况、性格特点、过往训练经历等信息。
+2. 甲方应确保宠物身体健康，无传染性疾病。
+3. 训练效果因宠物个体差异而有所不同，乙方不保证完全达到预期效果。
+4. 宠物在训练过程中如因自身健康原因或不可预见的突发状况导致受伤、生病或死亡，乙方不承担责任。
+5. 甲方应按时支付训练费用。
+
+三、乙方责任与义务
+1. 乙方应根据课程安排提供专业训练服务。
+2. 乙方训练人员应具备专业资质和经验。
+3. 如遇宠物突发状况，乙方应及时通知甲方并协助处理。
+
+四、其他约定
+1. 本协议自双方签字之日起生效。
+2. 本协议一式两份，甲乙双方各执一份。
+
+甲方签字：____________________
+日期：____________________
+
+乙方签字：____________________
+日期：____________________', 1)
+ON DUPLICATE KEY UPDATE name=name;

@@ -311,3 +311,51 @@ class DashboardOut(BaseModel):
     recent_boardings: List[BoardingOut]
     upcoming_sessions: List[TrainingSessionOut]
     low_stock_products: List[ProductOut]
+
+class ContractTemplateOut(BaseModel):
+    id: int
+    name: str
+    type: str
+    content: str
+    is_active: bool
+    created_at: datetime
+    class Config:
+        from_attributes = True
+
+class ContractTemplateCreate(BaseModel):
+    name: str
+    type: str
+    content: str
+    is_active: bool = True
+
+class ContractOut(BaseModel):
+    id: int
+    template_id: Optional[int] = None
+    customer_id: int
+    pet_id: Optional[int] = None
+    order_type: str
+    order_id: int
+    status: str
+    signed_at: Optional[datetime] = None
+    signed_by: Optional[str] = None
+    contract_content: Optional[str] = None
+    remark: Optional[str] = None
+    created_at: datetime
+    template: Optional[ContractTemplateOut] = None
+    customer: Optional[CustomerOut] = None
+    pet: Optional[PetOut] = None
+    class Config:
+        from_attributes = True
+
+class ContractCreate(BaseModel):
+    template_id: Optional[int] = None
+    customer_id: int
+    pet_id: Optional[int] = None
+    order_type: str
+    order_id: int
+    contract_content: Optional[str] = None
+    remark: Optional[str] = None
+
+class ContractSign(BaseModel):
+    signed_by: str
+    remark: Optional[str] = None

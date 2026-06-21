@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List, Optional
 from datetime import date, datetime
 from app.core.database import get_db
-from app.models.models import Boarding, Pet, Kennel
+from app.models.models import Boarding, Pet, Kennel, ContractTemplate, Contract
 from app.schemas.schemas import BoardingOut, BoardingCreate
 from app.routers.auth import get_current_user
 
@@ -24,6 +24,24 @@ def create_boarding(data: BoardingCreate, db: Session = Depends(get_db), current
     if not kennel: raise HTTPException(status_code=404, detail="笼位不存在")
     b = Boarding(**data.dict()); db.add(b); db.commit(); db.refresh(b)
     kennel.status = 'occupied'; db.commit()
+    
+    template = db.query(ContractTemplate).filter(
+        ContractTemplate.type == 'boarding',
+        ContractTemplate.is_active == True
+    ).first()
+    
+    if template:
+        contract = Contract(
+            template_id=template.id,
+            customer_id=pet.owner_id,
+            pet_id=pet.id,
+            order_type='boarding',
+            order_id=b.id,
+            status='pending',
+            contract_content=template.content
+        )
+        db.add(contract); db.commit()
+    
     return b
 
 @router.put("/{bid}/checkout", response_model=BoardingOut)

@@ -182,3 +182,31 @@ class SaleItem(Base):
     unit_price = Column(Numeric(10, 2), default=0)
     product = relationship('Product', back_populates='items')
     order = relationship('SaleOrder', back_populates='items')
+
+class ContractTemplate(Base):
+    __tablename__ = 'contract_templates'
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100), nullable=False)
+    type = Column(String(20), nullable=False)
+    content = Column(Text, nullable=False)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.now)
+    contracts = relationship('Contract', back_populates='template')
+
+class Contract(Base):
+    __tablename__ = 'contracts'
+    id = Column(Integer, primary_key=True, index=True)
+    template_id = Column(Integer, ForeignKey('contract_templates.id'))
+    customer_id = Column(Integer, ForeignKey('customers.id'))
+    pet_id = Column(Integer, ForeignKey('pets.id'))
+    order_type = Column(String(20), nullable=False)
+    order_id = Column(Integer, nullable=False)
+    status = Column(String(20), default='pending')
+    signed_at = Column(DateTime)
+    signed_by = Column(String(50))
+    contract_content = Column(Text)
+    remark = Column(Text)
+    created_at = Column(DateTime, default=datetime.now)
+    template = relationship('ContractTemplate', back_populates='contracts')
+    customer = relationship('Customer')
+    pet = relationship('Pet')

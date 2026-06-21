@@ -16,12 +16,19 @@
       <el-table-column prop="duration_minutes" label="时长" width="80" />
       <el-table-column prop="content" label="内容" />
       <el-table-column prop="effect" label="效果" />
+      <el-table-column label="协议状态" width="100">
+        <template #default="{ row }">
+          <el-tag v-if="getContractStatus(row.order_id) === 'signed'" type="success" size="small">已签署</el-tag>
+          <el-tag v-else-if="getContractStatus(row.order_id) === 'pending'" type="warning" size="small">待签署</el-tag>
+          <el-tag v-else type="info" size="small">无协议</el-tag>
+        </template>
+      </el-table-column>
       <el-table-column prop="status" label="状态" width="90">
         <template #default="{ row }">
           <el-tag :type="row.status === 'completed' ? 'success' : 'primary'" size="small">{{ row.status === 'completed' ? '已完成' : '待上' }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="140">
+      <el-table-column label="操作" width="180">
         <template #default="{ row }">
           <el-button size="small" text @click="openDialog(row)">编辑</el-button>
           <el-button size="small" text type="danger" @click="remove(row.id)">删除</el-button>
@@ -30,9 +37,12 @@
     </el-table>
 
     <el-dialog v-model="dialogVisible" :title="form.id ? '编辑课时' : '新增课时'" width="520px">
+      <el-alert v-if="form.order_id && getContractStatus(form.order_id) !== 'signed'" 
+        title="该订单协议尚未签署，请确认客户已签署协议后再开始上课！" 
+        type="warning" :closable="false" style="margin-bottom: 16px;" show-icon />
       <el-form :model="form" label-width="90px">
         <el-form-item label="订单">
-          <el-select v-model="form.order_id" filterable style="width: 100%">
+          <el-select v-model="form.order_id" filterable style="width: 100%" @change="onOrderChange">
             <el-option v-for="o in orders" :key="o.id" :label="o.pet?.name + ' - ' + o.course?.name" :value="o.id" />
           </el-select>
         </el-form-item>
@@ -68,6 +78,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { listTrainingSessions, createTrainingSession, updateTrainingSession, deleteTrainingSession } from '../api/trainingSession.js'
 import { listTrainingOrders } from '../api/trainingOrder.js'
 import { listStaff } from '../api/staff.js'
+import { getContractsByOrder } from '../api/contract.js'
 
 const list = ref([])
 const orders = ref([])
@@ -75,6 +86,7 @@ const staff = ref([])
 const filterOrder = ref('')
 const dialogVisible = ref(false)
 const form = ref({})
+const contractsMap = ref({})
 
 const trainers = computed(() => staff.value.filter(s => s.role === 'trainer'))
 const filteredList = computed(() => {
@@ -87,10 +99,30 @@ function fmtDate(d) {
   return d.split('T').join(' ')
 }
 
+function getContractStatus(orderId) {
+  const contracts = contractsMap.value[orderId]
+  if (!contracts || contracts.length === 0) return null
+  return contracts[0].status
+}
+
+async function loadContractsForOrders() {
+  const map = {}
+  for (const o of orders.value) {
+    try {
+      const contracts = await getContractsByOrder('training', o.id)
+      map[o.id] = contracts
+    } catch (e) {
+      map[o.id] = []
+    }
+  }
+  contractsMap.value = map
+}
+
 async function load() {
   list.value = await listTrainingSessions()
   orders.value = await listTrainingOrders()
   staff.value = await listStaff()
+  await loadContractsForOrders()
 }
 
 function openDialog(row = null) {
@@ -98,9 +130,19 @@ function openDialog(row = null) {
   dialogVisible.value = true
 }
 
+function onOrderChange() {
+}
+
 async function submit() {
   const data = { ...form.value }
   if (data.id) {
+    if (data.status === 'completed' && getContractStatus(data.order_id) !== 'signed') {
+      try {
+        await ElMessageBox.confirm('该订单协议尚未签署，确认要标记为已完成吗？', '提示', { type: 'warning' })
+      } catch {
+        return
+      }
+    }
     await updateTrainingSession(data.id, data)
   } else {
     await createTrainingSession(data)

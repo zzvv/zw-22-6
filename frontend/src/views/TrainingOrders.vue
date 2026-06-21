@@ -6,7 +6,15 @@
         <el-option label="进行中" value="active" />
         <el-option label="已完成" value="completed" />
       </el-select>
+      <el-select v-model="filterContract" placeholder="协议状态" clearable style="width: 120px; margin-left: 12px;">
+        <el-option label="已签署" value="signed" />
+        <el-option label="待签署" value="pending" />
+        <el-option label="无协议" value="none" />
+      </el-select>
     </div>
+
+    <el-alert v-if="pendingCount > 0" :title="`有 ${pendingCount} 笔训练订单协议待签署，请及时处理！`" type="warning" :closable="false" style="margin-bottom: 12px;" show-icon />
+
     <el-table :data="filteredList" size="small" border>
       <el-table-column prop="pet.name" label="宠物" width="100" />
       <el-table-column prop="course.name" label="课程" width="140" />
@@ -19,8 +27,18 @@
           <el-tag :type="row.status === 'active' ? 'primary' : 'success'" size="small">{{ row.status === 'active' ? '进行中' : '已完成' }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="140">
+      <el-table-column label="协议状态" width="100">
         <template #default="{ row }">
+          <el-tag v-if="getContractStatus(row.id) === 'signed'" type="success" size="small">已签署</el-tag>
+          <el-tag v-else-if="getContractStatus(row.id) === 'pending'" type="warning" size="small">待签署</el-tag>
+          <el-tag v-else type="info" size="small">无协议</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="220">
+        <template #default="{ row }">
+          <el-button size="small" text @click="viewContract(row)">
+            {{ getContractStatus(row.id) ? '查看协议' : '生成协议' }}
+          </el-button>
           <el-button size="small" text @click="openDialog(row)">编辑</el-button>
           <el-button size="small" text type="danger" @click="remove(row.id)">删除</el-button>
         </template>
@@ -52,6 +70,8 @@
         <el-button type="primary" @click="submit">保存</el-button>
       </template>
     </el-dialog>
+
+    <ContractDialog v-model="contractDialogVisible" :contract-id="currentContractId" @signed="onContractSigned" />
   </div>
 </template>
 
@@ -62,19 +82,40 @@ import { listTrainingOrders, createTrainingOrder, updateTrainingOrder, deleteTra
 import { listPets } from '../api/pet.js'
 import { listTrainingCourses } from '../api/trainingCourse.js'
 import { listStaff } from '../api/staff.js'
+import { getContractsByOrder, createContract, listContractTemplates } from '../api/contract.js'
+import ContractDialog from '../components/ContractDialog.vue'
 
 const list = ref([])
 const pets = ref([])
 const courses = ref([])
 const staff = ref([])
 const filterStatus = ref('')
+const filterContract = ref('')
 const dialogVisible = ref(false)
 const form = ref({})
+const contractsMap = ref({})
+const contractDialogVisible = ref(false)
+const currentContractId = ref(null)
 
 const trainers = computed(() => staff.value.filter(s => s.role === 'trainer'))
+
 const filteredList = computed(() => {
-  if (!filterStatus.value) return list.value
-  return list.value.filter(o => o.status === filterStatus.value)
+  let result = list.value
+  if (filterStatus.value) {
+    result = result.filter(o => o.status === filterStatus.value)
+  }
+  if (filterContract.value) {
+    result = result.filter(o => {
+      const status = getContractStatus(o.id)
+      if (filterContract.value === 'none') return !status
+      return status === filterContract.value
+    })
+  }
+  return result
+})
+
+const pendingCount = computed(() => {
+  return list.value.filter(o => getContractStatus(o.id) === 'pending').length
 })
 
 function onCourseChange(cid) {
@@ -85,11 +126,31 @@ function onCourseChange(cid) {
   }
 }
 
+function getContractStatus(orderId) {
+  const contracts = contractsMap.value[orderId]
+  if (!contracts || contracts.length === 0) return null
+  return contracts[0].status
+}
+
+async function loadContractsForList() {
+  const map = {}
+  for (const o of list.value) {
+    try {
+      const contracts = await getContractsByOrder('training', o.id)
+      map[o.id] = contracts
+    } catch (e) {
+      map[o.id] = []
+    }
+  }
+  contractsMap.value = map
+}
+
 async function load() {
   list.value = await listTrainingOrders()
   pets.value = await listPets()
   courses.value = await listTrainingCourses()
   staff.value = await listStaff()
+  await loadContractsForList()
 }
 
 function openDialog(row = null) {
@@ -99,6 +160,7 @@ function openDialog(row = null) {
 
 async function submit() {
   const data = { ...form.value }
+  const isNew = !data.id
   if (data.id) {
     await updateTrainingOrder(data.id, data)
   } else {
@@ -106,12 +168,50 @@ async function submit() {
   }
   dialogVisible.value = false
   await load()
+  if (isNew) {
+    ElMessage.success('创建成功，请及时签署协议')
+  }
+}
+
+async function viewContract(row) {
+  const contracts = contractsMap.value[row.id] || []
+  if (contracts.length > 0) {
+    currentContractId.value = contracts[0].id
+    contractDialogVisible.value = true
+  } else {
+    await generateContract(row)
+  }
+}
+
+async function generateContract(row) {
+  const templates = await listContractTemplates({ type: 'training', is_active: true })
+  if (templates.length === 0) {
+    ElMessage.warning('请先创建训练协议模板')
+    return
+  }
+  const template = templates[0]
+  const pet = pets.value.find(p => p.id === row.pet_id)
+  const contract = await createContract({
+    template_id: template.id,
+    customer_id: pet?.owner_id,
+    pet_id: row.pet_id,
+    order_type: 'training',
+    order_id: row.id,
+    contract_content: template.content
+  })
+  currentContractId.value = contract.id
+  contractDialogVisible.value = true
+  await loadContractsForList()
 }
 
 async function remove(id) {
   await ElMessageBox.confirm('确认删除该订单？', '提示', { type: 'warning' })
   await deleteTrainingOrder(id)
   await load()
+}
+
+function onContractSigned() {
+  loadContractsForList()
 }
 
 onMounted(load)

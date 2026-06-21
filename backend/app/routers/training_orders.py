@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from app.core.database import get_db
-from app.models.models import TrainingOrder, Pet, TrainingCourse, Staff
+from app.models.models import TrainingOrder, Pet, TrainingCourse, Staff, ContractTemplate, Contract
 from app.schemas.schemas import TrainingOrderOut, TrainingOrderCreate
 from app.routers.auth import get_current_user
 
@@ -24,7 +24,26 @@ def create_order(data: TrainingOrderCreate, db: Session = Depends(get_db), curre
     trainer = db.query(Staff).filter(Staff.id == data.trainer_id).first()
     if not trainer: raise HTTPException(status_code=404, detail="教练不存在")
     order = TrainingOrder(**data.dict(), total_sessions=course.session_count)
-    db.add(order); db.commit(); db.refresh(order); return order
+    db.add(order); db.commit(); db.refresh(order)
+    
+    template = db.query(ContractTemplate).filter(
+        ContractTemplate.type == 'training',
+        ContractTemplate.is_active == True
+    ).first()
+    
+    if template:
+        contract = Contract(
+            template_id=template.id,
+            customer_id=pet.owner_id,
+            pet_id=pet.id,
+            order_type='training',
+            order_id=order.id,
+            status='pending',
+            contract_content=template.content
+        )
+        db.add(contract); db.commit()
+    
+    return order
 
 @router.put("/{oid}", response_model=TrainingOrderOut)
 def update_order(oid: int, data: TrainingOrderCreate, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
